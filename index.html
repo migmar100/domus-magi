@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script src="https://aframe.io/releases/1.2.0/aframe.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/hiukim/mind-ar-js@1.1.4/dist/mindar-image-aframe.prod.js"></script>
+    
+    <script>
+      // SHADER PARA QUITAR EL FONDO VERDE
+      AFRAME.registerComponent('chromakey', {
+        schema: { color: {type: 'color', default: '0.1 1.0 0.1'} },
+        init: function () {
+          const video = document.querySelector(this.el.getAttribute('src'));
+          this.material = new THREE.ShaderMaterial({
+            uniforms: {
+              texture: { type: 't', value: new THREE.VideoTexture(video) },
+              color: { type: 'c', value: new THREE.Color(this.data.color) }
+            },
+            vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+            fragmentShader: `
+              varying vec2 vUv;
+              uniform sampler2D texture;
+              uniform vec3 color;
+              void main() {
+                vec4 texColor = texture2D(texture, vUv);
+                float diff = distance(texColor.rgb, color);
+                if (diff < 0.4) discard; // Ajusta este número si queda borde verde
+                gl_FragColor = texColor;
+              }`,
+            transparent: true
+          });
+          this.el.getObject3D('mesh').material = this.material;
+        }
+      });
+    </script>
+  </head>
+
+  <body>
+    <a-scene mindar-image="imageTargetSrc: ./targets.mind;" vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
+      <a-assets>
+        <video id="vidAtaque" src="ataque.mp4" loop="true" crossorigin="anonymous"></video>
+        <video id="vidCura" src="cura.mp4" loop="true" crossorigin="anonymous"></video>
+        <video id="vidMagia" src="magia.mp4" loop="true" crossorigin="anonymous"></video>
+      </a-assets>
+
+      <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+
+      <a-entity id="target" mindar-image-target="targetIndex: 0">
+        <!-- El video que se verá sobre la carta -->
+        <a-video id="pantalla-ar" src="#vidAtaque" width="1" height="1" position="0 0 0.1" chromakey></a-video>
+      </a-entity>
+    </a-scene>
+
+    <script>
+      const targetEntity = document.querySelector('#target');
+      const pantallaAR = document.querySelector('#pantalla-ar');
+      
+      targetEntity.addEventListener("targetFound", event => {
+        console.log("Carta detectada");
+        
+        setInterval(() => {
+          // Obtener rotación de la carta física
+          const rotation = targetEntity.getAttribute('rotation').z;
+          
+          // LÓGICA DE LOS 4 LADOS (Basada en tus 83mm)
+          if (rotation > -45 && rotation < 45) {
+            pantallaAR.setAttribute('src', '#vidAtaque');
+            document.querySelector('#vidAtaque').play();
+          } else if (rotation > 45 && rotation < 135) {
+            pantallaAR.setAttribute('src', '#vidCura');
+            document.querySelector('#vidCura').play();
+          } else if (rotation > 225 && rotation < 315) {
+            pantallaAR.setAttribute('src', '#vidMagia');
+            document.querySelector('#vidMagia').play();
+          }
+        }, 500); // Revisa cada medio segundo
+      });
+    </script>
+  </body>
+</html>
